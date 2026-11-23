@@ -219,14 +219,18 @@
 }
 .ho-evento__titlelink {
   color: inherit;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-size: 0% 1.5px;
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  transition: background-size var(--foro-dur-3) var(--foro-ease);
+  /* sottolineatura legata al testo: con line-height 1.04 una linea di
+     background finiva dentro la riga successiva del titolo */
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.12em;
+  text-decoration-color: transparent;
+  -webkit-text-decoration-color: transparent;
+  transition: text-decoration-color var(--foro-dur-3) var(--foro-ease);
 }
 .ho-evento__titlelink:hover {
-  background-size: 100% 1.5px;
+  text-decoration-color: currentColor;
+  -webkit-text-decoration-color: currentColor;
 }
 .ho-evento__titlelink:focus-visible {
   outline: 2px solid var(--foro-notte);
