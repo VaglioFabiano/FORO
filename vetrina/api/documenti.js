@@ -12,6 +12,15 @@ const SCRIPT_URL = process.env.VITE_GOOGLE_SCRIPT_URL?.trim();
 // stesso ripiego di client/src/dashboard/VerbaliAssemblea.tsx:32
 const APP_SECRET = process.env.VITE_APP_SECRET?.trim() || "ASSOCIAZIONE_FORO_2026";
 
+/** solo il dominio, per il messaggio d'errore: il percorso dello script non va mostrato */
+function host(u) {
+  try {
+    return new URL(u).host || "script";
+  } catch {
+    return "script";
+  }
+}
+
 /** solo l'esportazione in testo di un Google Doc pubblico: l'id arriva dal link del CMS */
 async function regolamento(id, res) {
   if (!/^[\w-]{20,80}$/.test(id)) throw new Errore(400, "Documento non valido.");
@@ -37,12 +46,20 @@ export default funzione(
     const type = testo(b.type);
     const folderId = testo(b.folderId);
     if (!type || !/^[\w-]{10,}$/.test(folderId)) throw new Errore(400, "Cartella o modello non validi.");
-    // come faceva il browser: corpo JSON in text/plain, l'Apps Script risponde dopo un redirect
-    const r = await fetch(SCRIPT_URL, {
+    // come faceva il browser: corpo JSON in text/plain. L'Apps Script esegue il POST e risponde 302 verso
+    // script.googleusercontent.com, dove il risultato va letto con una GET semplice: il redirect lo seguiamo
+    // a mano, così nessun corpo o header del POST arriva alla seconda richiesta.
+    let r = await fetch(SCRIPT_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ type, subtype: testo(b.subtype) || "ordinaria", folderId, secret: APP_SECRET }),
+      redirect: "manual",
     });
+    for (let salti = 0; r.status >= 300 && r.status < 400 && salti < 5; salti++) {
+      const dove = r.headers.get("location");
+      if (!dove) break;
+      r = await fetch(new URL(dove, r.url || SCRIPT_URL), { redirect: "manual" });
+    }
     const grezzo = await r.text().catch(() => "");
     let data = {};
     try {
@@ -53,7 +70,7 @@ export default funzione(
     if (!data.url) {
       // finisce nei log di Vercel: dice cosa ha risposto davvero lo script
       console.error("[verbale] script", r.status, r.url, grezzo.slice(0, 500));
-      throw new Errore(502, data.error ? `Script di Google: ${data.error}` : `Lo script di Google non ha creato il documento (risposta ${r.status}).`);
+      throw new Errore(502, data.error ? `Script di Google: ${data.error}` : `Lo script di Google non ha creato il documento (risposta ${r.status} da ${host(r.url)}).`);
     }
     return { url: data.url };
   },
