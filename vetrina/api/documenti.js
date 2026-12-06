@@ -2,7 +2,7 @@
  * /api/documenti — proxy dell'Apps Script che crea i verbali su Google Drive (BACKEND.md §9, §12).
  *   GET  ?action=regolamento&id=                 → testo del Google Doc (cache CDN 5 min)   pubblico
  *   POST ?action=verbale { type, subtype, folderId } → { url }      livello ≤ 2
- * Il segreto dello script (VITE_APP_SECRET, stesso nome di oggi) lo legge solo il server: non arriva più nel browser.
+ * Il segreto dello script (APP_SECRET, o il vecchio VITE_APP_SECRET) lo legge solo il server: non arriva più nel browser.
  * Il regolamento passa dal server perché il browser del visitatore non contatti Google prima del consenso ai cookie.
  */
 import { funzione, corpo, query, json, Errore, testo } from "./_db.js";
@@ -10,7 +10,8 @@ import { richiedi } from "./_auth.js";
 
 const SCRIPT_URL = process.env.VITE_GOOGLE_SCRIPT_URL?.trim();
 // stesso ripiego di client/src/dashboard/VerbaliAssemblea.tsx:32
-const APP_SECRET = process.env.VITE_APP_SECRET?.trim() || "ASSOCIAZIONE_FORO_2026";
+// APP_SECRET (senza prefisso VITE_, quindi mai nel bundle del browser); VITE_APP_SECRET resta come ripiego
+const APP_SECRET = (process.env.APP_SECRET || process.env.VITE_APP_SECRET)?.trim() || "ASSOCIAZIONE_FORO_2026";
 
 /** solo il dominio, per il messaggio d'errore: il percorso dello script non va mostrato */
 function host(u) {
