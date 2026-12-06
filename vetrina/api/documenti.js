@@ -10,7 +10,7 @@ import { richiedi } from "./_auth.js";
 
 const SCRIPT_URL = process.env.VITE_GOOGLE_SCRIPT_URL?.trim();
 // stesso ripiego di client/src/dashboard/VerbaliAssemblea.tsx:32
-const APP_SECRET = process.env.VITE_APP_SECRET || "ASSOCIAZIONE_FORO_2026";
+const APP_SECRET = process.env.VITE_APP_SECRET?.trim() || "ASSOCIAZIONE_FORO_2026";
 
 /** solo l'esportazione in testo di un Google Doc pubblico: l'id arriva dal link del CMS */
 async function regolamento(id, res) {
@@ -43,8 +43,18 @@ export default funzione(
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ type, subtype: testo(b.subtype) || "ordinaria", folderId, secret: APP_SECRET }),
     });
-    const data = await r.json().catch(() => ({}));
-    if (!data.url) throw new Errore(502, data.error || "Lo script di Google non ha creato il documento.");
+    const grezzo = await r.text().catch(() => "");
+    let data = {};
+    try {
+      data = JSON.parse(grezzo);
+    } catch {
+      /* risposta non JSON: di solito una pagina HTML di Google (accesso o errore dello script) */
+    }
+    if (!data.url) {
+      // finisce nei log di Vercel: dice cosa ha risposto davvero lo script
+      console.error("[verbale] script", r.status, r.url, grezzo.slice(0, 500));
+      throw new Errore(502, data.error ? `Script di Google: ${data.error}` : `Lo script di Google non ha creato il documento (risposta ${r.status}).`);
+    }
     return { url: data.url };
   },
   { metodi: "GET, POST" },
