@@ -16,6 +16,7 @@ import { LIVELLI } from "@/data/volontari";
 import type { Livello, Utente } from "@/data/types";
 import { Empty, puo, useLivello } from "./ui";
 import { scopertiProssimi, turniPronti, useTurni } from "./data-turni";
+import { useSegnalazioniNuove } from "./data-gestione";
 import Panoramica from "./modules/Panoramica";
 import "./shell.css";
 
@@ -80,9 +81,11 @@ function Sidebar({ onNavigate, onEsci, uscendo }: { onNavigate?: () => void; onE
   const pronti = useStore(turniPronti);
   // finché i turni non arrivano dal server non c'è nessun numero da mostrare
   const scoperti = useMemo(() => (pronti ? scopertiProssimi(turni).length : 0), [turni, pronti]);
-  const badge: Record<string, number> = { turni: scoperti };
+  const nuove = useSegnalazioniNuove(puo(livello, 2));
+  const badge: Record<string, number> = { turni: scoperti, segnalazioni: nuove };
   const badgeTitle: Record<string, string> = {
     turni: `${scoperti} ${scoperti === 1 ? "turno scoperto" : "turni scoperti"} nei prossimi 7 giorni`,
+    segnalazioni: `${nuove} ${nuove === 1 ? "nuova segnalazione" : "nuove segnalazioni"} da leggere`,
   };
 
   return (

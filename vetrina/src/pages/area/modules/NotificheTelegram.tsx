@@ -34,6 +34,7 @@ function raggruppa(lista: Iscrizione[]): Classe[] {
 
 /** i messaggi automatici del bot (api/cron.js, BACKEND.md §10) */
 const AUTOMAZIONI: { t: string; che: string; a: string; tipo?: "rep" | "pr"; giorno?: string }[] = [
+  { t: "Subito", che: "Nuova segnalazione dal modulo del sito", a: "segnalazioni", tipo: "rep" },
   { t: "08:00", che: "Promemoria dei turni che iniziano prima delle 13:00", a: "chi è di turno", tipo: "pr" },
   { t: "12:00", che: "Promemoria dei turni dalle 13:00 alle 16:00", a: "chi è di turno", tipo: "pr" },
   { t: "12:00", che: "Report dei turni vuoti", a: "gestione_turni", tipo: "rep", giorno: "Sabato" },

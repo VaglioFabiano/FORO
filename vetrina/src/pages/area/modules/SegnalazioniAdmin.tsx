@@ -2,11 +2,11 @@
  * Segnalazioni dal modulo pubblico (api/homepage.js?action=segnalazioni, livello ≤ 2): si leggono e basta.
  * Nessuno stato (ricevuta, in carico, risolta) e nessun iter di gestione nel sito.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AreaHead, Empty, Panel } from "../ui";
 import { Button, SelectField, Skeleton } from "@/components/ui";
 import type { Segnalazione } from "@/data/types";
-import { CATEGORIE_SEGN, LUOGHI_SEGN, caricaSegnalazioni, fmtQuando, isoToLocale } from "../data-gestione";
+import { CATEGORIE_SEGN, LUOGHI_SEGN, caricaSegnalazioni, fmtQuando, isoToLocale, segnaViste, ultimaVista } from "../data-gestione";
 import "./sgn.css";
 
 export default function SegnalazioniAdmin() {
@@ -15,12 +15,16 @@ export default function SegnalazioniAdmin() {
   const [errore, setErrore] = useState<string | null>(null);
   const [cat, setCat] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  /** l'ultima vista prima di aprire la pagina: quelle dopo restano segnate «Nuova» finché si resta qui */
+  const [vistaPrima] = useState(ultimaVista);
+  const dettaglioRef = useRef<HTMLDivElement>(null);
 
   const carica = () =>
     caricaSegnalazioni()
       .then((l) => {
         setTutte(l);
         setErrore(null);
+        segnaViste(Math.max(0, ...l.map((s) => Number(s.id) || 0)));
       })
       .catch((x) => setErrore(x instanceof Error ? x.message : "Non riusciamo a caricare le segnalazioni."));
   useEffect(() => {
@@ -83,9 +87,21 @@ export default function SegnalazioniAdmin() {
             <ul className="sgn-list">
               {filtrate.map((s) => (
                 <li key={s.id}>
-                  <button type="button" className={`sgn-item${corrente?.id === s.id ? " is-active" : ""}`} onClick={() => setSel(s.id)}>
+                  <button
+                    type="button"
+                    className={`sgn-item${corrente?.id === s.id ? " is-active" : ""}`}
+                    onClick={() => {
+                      setSel(s.id);
+                      // su schermo stretto il dettaglio sta sotto l'elenco: ci si porta lì
+                      if (window.matchMedia("(max-width: 960px)").matches)
+                        requestAnimationFrame(() => dettaglioRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+                    }}
+                  >
                     <span className="sgn-item__top">
-                      <span className="sgn-code">{s.codice}</span>
+                      <span className="sgn-code">
+                        {s.codice}
+                        {Number(s.id) > vistaPrima && <span className="sgn-new">Nuova</span>}
+                      </span>
                       <span className="sgn-when t-mono">{fmtQuando(isoToLocale(s.creataIl))}</span>
                     </span>
                     <span className="sgn-item__msg">{s.messaggio}</span>
@@ -100,15 +116,17 @@ export default function SegnalazioniAdmin() {
           )}
         </Panel>
 
-        {corrente ? (
-          <Dettaglio s={corrente} />
-        ) : (
-          <Panel>
-            <Empty icon="flag" title="Nessuna segnalazione da leggere">
-              Quando ne arriva una dal sito, la trovi qui.
-            </Empty>
-          </Panel>
-        )}
+        <div ref={dettaglioRef} className="sgn-side">
+          {corrente ? (
+            <Dettaglio s={corrente} />
+          ) : (
+            <Panel>
+              <Empty icon="flag" title="Nessuna segnalazione da leggere">
+                Quando ne arriva una dal sito, la trovi qui.
+              </Empty>
+            </Panel>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -119,7 +137,7 @@ function Testata() {
     <AreaHead
       eyebrow="Gestione aula"
       title="Segnalazioni"
-      descr="Quello che arriva dal modulo del sito, anche in forma anonima. Qui si leggono: non c'è un percorso da seguire per chiuderle."
+      descr="Quello che arriva dal modulo del sito, anche in forma anonima. Qui si leggono: non c'è un percorso da seguire per chiuderle. Ogni nuova segnalazione arriva anche su Telegram a chi è iscritto alla classe «segnalazioni» (Notifiche Telegram)."
     />
   );
 }

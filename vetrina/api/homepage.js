@@ -6,11 +6,15 @@
  *   PUT    ?action=categorie     { categorie: [{ id, label }] }                                          livello ≤ 2
  *   POST   ?action=segnalazione  { categoria, aula, messaggio, anonima, nome, email } → { codice }        pubblico
  *   GET    ?action=segnalazioni                                                                          livello ≤ 2
+ *   GET    ?action=segnalazioni_nuove&dopo=ID → { nuove, ultimo }  (per il numero nella barra laterale)    livello ≤ 2
+ * Ogni nuova segnalazione arriva su Telegram a chi è iscritto alla classe «segnalazioni» (tabella notifiche).
  */
 import { db, funzione, corpo, query, righe, riga, Errore, BUMP_VERSIONE, testo, EMAIL_RE } from "./_db.js";
 import { richiedi } from "./_auth.js";
 import { eventiVisibili } from "./eventi.js";
 import { leggiOrari } from "./turni.js";
+import { provaTelegram } from "./_telegram.js";
+import { escapeHtml } from "./_email.js";
 
 async function versione() {
   const r = riga(await db.execute("SELECT valore FROM meta WHERE chiave = 'versione_sito'"));
@@ -117,7 +121,45 @@ async function segnalazione(b) {
     "write",
   );
   const r = riga(rs[1]);
+  await avvisaSegnalazione({ codice: r?.codice, categoria: b.categoria, aula: b.aula, messaggio, anonima, nome, email });
   return { codice: r?.codice, creataIl: r ? `${String(r.creata_il).replace(" ", "T")}Z` : new Date().toISOString() };
+}
+
+const ETICHETTE_CAT = { guasto: "Guasto", pulizia: "Pulizia", regolamento: "Regolamento", proposta: "Proposta", generico: "Generico", altro: "Altro" };
+const ETICHETTE_LUOGO = { foro: "Aula FORO", agora: "Aula AGORÀ", ristoro: "Zona ristoro", esterno: "Spazi esterni", generico: "Generico", altro: "Altro" };
+export const CLASSE_SEGNALAZIONI = "segnalazioni";
+
+/** messaggio a tutta la classe «segnalazioni»: se Telegram non risponde la segnalazione resta salvata comunque */
+async function avvisaSegnalazione(s) {
+  try {
+    const dest = righe(
+      await db.execute({
+        sql: `SELECT u.telegram_chat_id FROM users u JOIN notifiche n ON u.id = n.user_id
+              WHERE n.tipo_notifica = ? AND u.telegram_chat_id IS NOT NULL GROUP BY u.telegram_chat_id`,
+        args: [CLASSE_SEGNALAZIONI],
+      }),
+    );
+    if (!dest.length) return;
+    const chi = s.anonima ? "persona anonima" : escapeHtml(s.nome || "nome non indicato") + (s.email ? ` (${escapeHtml(s.email)})` : "");
+    const msg = `🚩 <b>Nuova segnalazione ${escapeHtml(s.codice ?? "")}</b>
+
+<b>Categoria:</b> ${ETICHETTE_CAT[s.categoria] ?? escapeHtml(s.categoria)}
+<b>Dove:</b> ${ETICHETTE_LUOGO[s.aula] ?? escapeHtml(s.aula)}
+<b>Da parte di:</b> ${chi}
+
+${escapeHtml(s.messaggio)}
+
+<i>La trovi nell'area volontari, sezione Segnalazioni.</i>`;
+    await Promise.all(dest.map((d) => provaTelegram(d.telegram_chat_id, msg)));
+  } catch (e) {
+    console.error("Avviso segnalazione:", e.message);
+  }
+}
+
+async function segnalazioniNuove(q) {
+  const dopo = Math.max(0, Number.parseInt(q.dopo, 10) || 0);
+  const r = riga(await db.execute({ sql: "SELECT COUNT(*) AS n, (SELECT MAX(id) FROM segnalazioni_sito) AS ultimo FROM segnalazioni_sito WHERE id > ?", args: [dopo] }));
+  return { nuove: Number(r?.n ?? 0), ultimo: Number(r?.ultimo ?? 0) };
 }
 
 async function segnalazioni() {
@@ -173,6 +215,7 @@ export default funzione(async (req, res) => {
   if (req.method === "POST" && action === "segnalazione") return segnalazione(b);
   const u = await richiedi(req, 2);
   if (req.method === "GET" && action === "segnalazioni") return segnalazioni();
+  if (req.method === "GET" && action === "segnalazioni_nuove") return segnalazioniNuove(query(req));
   if (req.method === "PUT" && action === "contenuti") return salvaContenuti(u, b);
   if (req.method === "PUT" && action === "storia") return salvaStoria(b);
   if (req.method === "PUT" && action === "categorie") return salvaCategorie(b);

@@ -2,6 +2,7 @@
  * Dati dei moduli di gestione (presenze, partecipanti degli eventi, tesserati, segnalazioni), dalle funzioni in api/.
  * Solo in memoria: nomi, email e telefoni non restano nel browser (BACKEND.md §14).
  */
+import { useEffect, useState } from "react";
 import { createStore } from "@/lib/store";
 import { chiama } from "@/lib/server";
 import { fasceDelGiorno, orariStore } from "@/lib/api";
@@ -243,6 +244,53 @@ export async function eliminaTesserato(id: number) {
 /** le segnalazioni arrivate dal sito (api/homepage.js, livello ≤ 2): si leggono e basta, nessuno stato */
 export async function caricaSegnalazioni() {
   return (await chiama<{ segnalazioni: Segnalazione[] }>("homepage", { query: { action: "segnalazioni" } })).segnalazioni;
+}
+
+/* segnalazioni già viste: l'id più alto aperto da questo browser (il sito non tiene uno stato per persona) */
+const CHIAVE_VISTE = "foro.segnalazioni.vista";
+const EVENTO_VISTE = "foro:segnalazioni-viste";
+
+export function ultimaVista(): number {
+  try {
+    return Number(localStorage.getItem(CHIAVE_VISTE)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function segnaViste(ultimoId: number) {
+  if (!(ultimoId > ultimaVista())) return;
+  try {
+    localStorage.setItem(CHIAVE_VISTE, String(ultimoId));
+  } catch {
+    /* navigazione privata: il numero torna alla prossima visita */
+  }
+  window.dispatchEvent(new Event(EVENTO_VISTE));
+}
+
+/** quante segnalazioni sono arrivate dopo l'ultima vista; si aggiorna quando si aprono e ogni 5 minuti */
+export function useSegnalazioniNuove(attivo: boolean) {
+  const [nuove, setNuove] = useState(0);
+  useEffect(() => {
+    if (!attivo) return;
+    let vivo = true;
+    const conta = () =>
+      chiama<{ nuove: number }>("homepage", { query: { action: "segnalazioni_nuove", dopo: String(ultimaVista()) } })
+        .then((r) => vivo && setNuove(r.nuove))
+        .catch(() => {});
+    void conta();
+    const t = window.setInterval(conta, 5 * 60_000);
+    const suFocus = () => document.visibilityState === "visible" && void conta();
+    window.addEventListener(EVENTO_VISTE, conta);
+    document.addEventListener("visibilitychange", suFocus);
+    return () => {
+      vivo = false;
+      window.clearInterval(t);
+      window.removeEventListener(EVENTO_VISTE, conta);
+      document.removeEventListener("visibilitychange", suFocus);
+    };
+  }, [attivo]);
+  return attivo ? nuove : 0;
 }
 
 export const CATEGORIE_SEGN: Record<Segnalazione["categoria"], string> = {
